@@ -13,17 +13,21 @@ export class Board extends Component {
       spinner: 'Loading weather info...',
       location: 'Amsterdam',
       data: null,
+      error: null,
     };
     this.handleSubmit = this.handleSubmit.bind(this);
   }
 
   handleSubmit(event) {
     event.preventDefault();
-    this.setState({ location: this.element.value });
+    const location = this.element.value.trim();
+    if (!location) return;
+    if (location === this.state.location) this.getWeather(location);
+    else this.setState({ location });
   }
 
   getWeather(location) {
-    return this.fetchData(`/api/weather/${location}`);
+    return this.fetchData(`/api/weather/${encodeURIComponent(location)}`);
   }
 
   componentDidMount() {
@@ -37,15 +41,22 @@ export class Board extends Component {
   }
 
   fetchData = (url) => {
+    const requestId = this.requestId = (this.requestId || 0) + 1;
+    this.setState({ error: null });
     fetch(url)
       .then((res) => res.json())
-      .then((data) => this.setState({ data }))
-      .catch(err => console.log(err));
+      .then((data) => {
+        if (!data.current || !data.location) throw new Error("Weather unavailable");
+        if (requestId === this.requestId) this.setState({ data, error: null });
+      })
+      .catch(() => {
+        if (requestId === this.requestId) this.setState({ error: "Weather information unavailable. Please try again later." });
+      });
   }
   
   render() {
 
-    if (!this.state.data) {
+    if (!this.state.data && !this.state.error) {
       return (
         <div className="loading">
           <p>{this.state.spinner}</p>
@@ -54,6 +65,7 @@ export class Board extends Component {
     }
 
 // TO BE REFACTORED
+    if (this.state.data) {
     if (this.state.data.current.weather_descriptions.toString() === 'Partly cloudy') {
       document.body.style.backgroundColor = "#779ECB";
     } else if (this.state.data.current.weather_descriptions.toString() === 'Clear') {
@@ -63,10 +75,11 @@ export class Board extends Component {
     } else if (this.state.data.current.weather_descriptions.toString() === 'Light Rain Shower') {
         document.body.style.backgroundColor = "#648A8D";
     } else document.body.style.backgroundColor = "black";
+    }
 
     return (
       <div className="board">
-        <div className="main-info">
+        {this.state.data && <div className="main-info">
           <div className="table-row">
             <Location data={this.state.data.location} />
             <Degrees data={this.state.data.current} />
@@ -76,12 +89,12 @@ export class Board extends Component {
             <FeelsLike data={this.state.data.current} />
             <GeneralInfo data={this.state.data.current} />
           </div>
-        </div>
-        
+        </div>}
+        {this.state.error && <p role="alert">{this.state.error}{this.state.data ? " Showing previous weather results." : ""}</p>}
         <div className="user-input">
-          <form onSubmit={this.handleSubmit.bind()}>
+          <form onSubmit={this.handleSubmit}>
             <label>
-              <input type="text" placeholder="take me somewhere" className="text-field" ref={ el => this.element = el } />
+              <input type="text" placeholder="take me somewhere" className="text-field" ref={el => { this.element = el; }} />
             </label>
             <input type="submit" className="submit-button" value="GO" />
           </form>

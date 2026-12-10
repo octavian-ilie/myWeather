@@ -1,29 +1,40 @@
 const express = require('express');
-const fetch = require('node-fetch');
 
-// Express settings
-const app = express();
-const port = 5000;
+function createApp({ fetchWeather = fetch, key = process.env.WEATHERSTACK_API_KEY } = {}) {
+  const app = express();
 
-// External API settings
-const url = 'http://api.weatherstack.com/current';
-const key = '6b7fdc45ea62ff6c7158b4720f442c52';
+  app.get('/', (req, res) => {
+    res.send('The local server is working just fine.');
+  });
 
-app.get('/', (req, res) => {
-  res.send('The local server is working just fine.');
-});
+  app.get('/api/weather/', (req, res) => {
+    res.json({ error: 'Location required.' });
+  });
 
-app.get('/api/weather/', (req, res) => {
-  res.json({ error: 'Location required.' });
-});
+  app.get('/api/weather/:location', async (req, res) => {
+    if (!key) return res.status(503).json({ error: 'Weather API key is not configured.' });
+    const url = new URL('https://api.weatherstack.com/current');
+    url.searchParams.set('access_key', key);
+    url.searchParams.set('query', req.params.location);
+    try {
+      const response = await fetchWeather(url, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Upstream error');
+      const data = await response.json();
+      if (!data.current || !data.location) {
+        return res.status(502).json({ error: 'Weather data unavailable.' });
+      }
+      return res.json(data);
+    } catch {
+      return res.status(502).json({ error: 'Weather service unavailable.' });
+    }
+  });
 
-app.get('/api/weather/:location', (req, res) => {
-  const { location } = req.params;
+  return app;
+}
 
-  // fetch data from the external API
-  fetch(`${url}?access_key=${key}&query=${location}`)
-    .then((data) => data.json())
-    .then((data) => res.send(data));
-});
+if (require.main === module) {
+  const port = process.env.PORT || 5000;
+  createApp().listen(port, () => console.log(`Server started on port ${port}.`));
+}
 
-app.listen(port, () => console.log(`Server started on port ${port}.`));
+module.exports = { createApp };
