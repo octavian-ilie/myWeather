@@ -19,11 +19,11 @@ export class Board extends Component {
 
   handleSubmit(event) {
     event.preventDefault();
-    this.setState({ location: this.element.value });
+    this.setState({ location: this.element.value.trim() });
   }
 
   getWeather(location) {
-    return this.fetchData(`/api/weather/${location}`);
+    return this.fetchData(`/api/weather/${encodeURIComponent(location)}`);
   }
 
   componentDidMount() {
@@ -39,8 +39,11 @@ export class Board extends Component {
   fetchData = (url) => {
     fetch(url)
       .then((res) => res.json())
-      .then((data) => this.setState({ data }))
-      .catch(err => console.log(err));
+      .then((data) => {
+        if (!data.current || !data.location) throw new Error("Weather unavailable");
+        this.setState({ data });
+      })
+      .catch(() => this.setState({ spinner: "Weather information unavailable. Please try again later." }));
   }
   
   render() {
